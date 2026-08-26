@@ -7,7 +7,7 @@ Launch `omaex` and a small centered rectangle appears. Type any shell command, p
 On Omarchy/Hyprland, add the rules from `config/hypr/omaex.lua` so the window floats, opens centered, and has a dedicated keybinding, just like `omacalc`:
 
 ```lua
-o.window("omaex", { float = true })
+o.window("omaex", { float = true, center = true, size = { 780, 180 } })
 o.bind("SUPER + X", "Omaex", "omaex")
 ```
 
@@ -43,7 +43,19 @@ Edit these values to control where and how large the window opens. When the wind
 
 ## Install
 
-Build locally with `bin/build` or install via the Omarchy Package Repository using the `omaex` package.
+Clone the repository and run the included install script:
+
+```bash
+git clone https://github.com/sheep-farm/omaex.git
+cd omaex
+bin/install
+```
+
+This builds the project, copies the `omaex` binary to `~/.local/bin`, and adds the Omarchy/Hyprland window rule and `SUPER + X` keybinding so omaex launches floating and centered at 780 x 180 — the 520 x 120 design size scaled up 1.5x, so the interface grows without distorting.
+
+To uninstall, run `bin/install uninstall`.
+
+Alternatively, build locally with `bin/build` or install via the Omarchy Package Repository using the `omaex` package.
 
 ## Usage
 
