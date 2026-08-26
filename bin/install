@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -e
+
+# Install or uninstall omaex in the Omarchy environment.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+BUILD_DIR="$PROJECT_DIR/build"
+INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
+
+HYPR_FILE="$HOME/.config/hypr/hyprland.lua"
+BINDINGS_FILE="$HOME/.config/hypr/bindings.lua"
+
+# The interface is designed at 520 x 120, so the installed window keeps that
+# 13:3 ratio scaled up 1.5x: everything scales without distorting the face.
+WINDOW_RULE='o.window("omaex", { float = true, center = true, size = { 780, 180 } })'
+BIND_RULE='o.bind("SUPER + X", "Omaex", "omaex")'
+
+reload_hyprland() {
+    if command -v hyprctl >/dev/null 2>&1; then
+        hyprctl reload >/dev/null 2>&1 || true
+    fi
+}
+
+remove_line() {
+    file="$1"
+    pattern="$2"
+    if [ -f "$file" ] && grep -q "$pattern" "$file"; then
+        grep -v "$pattern" "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+        echo "Removed Omarchy rule from $file"
+    fi
+}
+
+upsert_line() {
+    file="$1"
+    pattern="$2"
+    rule="$3"
+    [ -f "$file" ] || return 0
+    if grep -q "$pattern" "$file"; then
+        sed -i "/$pattern/c\\$rule" "$file"
+        echo "Updated Omarchy rule in $file"
+    else
+        echo "$rule" >> "$file"
+        echo "Added Omarchy rule to $file"
+    fi
+}
+
+uninstall() {
+    echo "Uninstalling omaex..."
+
+    if [ -f "$INSTALL_DIR/omaex" ]; then
+        rm "$INSTALL_DIR/omaex"
+        echo "Removed $INSTALL_DIR/omaex"
+    fi
+
+    remove_line "$HYPR_FILE" 'o.window("omaex"'
+    remove_line "$BINDINGS_FILE" 'o.bind("SUPER + X", "Omaex"'
+    remove_line "$HYPR_FILE" 'o.bind("SUPER + X", "Omaex"'
+    reload_hyprland
+
+    if [ -d "$BUILD_DIR" ]; then
+        rm -rf "$BUILD_DIR"
+        echo "Removed $BUILD_DIR"
+    fi
+
+    echo "omaex uninstalled."
+}
+
+install() {
+    if command -v qmake6 >/dev/null 2>&1; then
+        QMAKE=qmake6
+    elif command -v qmake >/dev/null 2>&1 && qmake -query QT_VERSION | grep -q '^6\.'; then
+        QMAKE=qmake
+    else
+        echo "A Qt 6 qmake (qmake6) is required to build omaex." >&2
+        exit 1
+    fi
+
+    mkdir -p "$BUILD_DIR"
+    cd "$BUILD_DIR"
+
+    "$QMAKE" "$PROJECT_DIR/omaex.pro"
+    make -j"$(nproc)"
+
+    mkdir -p "$INSTALL_DIR"
+    cp "$BUILD_DIR/omaex" "$INSTALL_DIR/omaex"
+
+    # Configure Omarchy (Hyprland) to float, center and size omaex on launch,
+    # plus the SUPER + X keybinding.
+    upsert_line "$HYPR_FILE" 'o.window("omaex"' "$WINDOW_RULE"
+    if [ -f "$BINDINGS_FILE" ]; then
+        upsert_line "$BINDINGS_FILE" 'o.bind("SUPER + X", "Omaex"' "$BIND_RULE"
+    else
+        upsert_line "$HYPR_FILE" 'o.bind("SUPER + X", "Omaex"' "$BIND_RULE"
+    fi
+    reload_hyprland
+
+    echo "omaex installed to $INSTALL_DIR/omaex"
+}
+
+case "${1:-install}" in
+    install|--install|''|-i)
+        install
+        ;;
+    uninstall|--uninstall|-u)
+        uninstall
+        ;;
+    *)
+        echo "Usage: $0 [install|uninstall]" >&2
+        exit 1
+        ;;
+esac
